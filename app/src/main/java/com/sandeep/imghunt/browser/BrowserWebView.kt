@@ -9,7 +9,32 @@ import android.view.ViewGroup
 import android.webkit.*
 
 object BrowserWebView {
-    @SuppressLint("SetJavaScriptEnabled")
+    private const val HISTORY_BRIDGE = "__imghuntHistory"
+    private const val HISTORY_HOOK_SCRIPT = """
+        (function() {
+            if (window.__imghuntHistoryHooked) return;
+            window.__imghuntHistoryHooked = true;
+            var notify = function() {
+                try { window.$HISTORY_BRIDGE.onUrlChange(location.href, document.title || ''); } catch (e) {}
+            };
+            var origPush = history.pushState;
+            history.pushState = function() {
+                var res = origPush.apply(this, arguments);
+                notify();
+                return res;
+            };
+            var origReplace = history.replaceState;
+            history.replaceState = function() {
+                var res = origReplace.apply(this, arguments);
+                notify();
+                return res;
+            };
+            window.addEventListener('popstate', notify);
+            window.addEventListener('hashchange', notify);
+        })();
+    """
+
+    @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     fun create(context:Context,vm:BrowserViewModel,onDestroyed:(WebView)->Unit):WebView=WebView(context).apply {
         settings.javaScriptEnabled=true
         settings.domStorageEnabled=true
@@ -22,6 +47,17 @@ object BrowserWebView {
         settings.setGeolocationEnabled(false)
         if(Build.VERSION.SDK_INT>=26)settings.safeBrowsingEnabled=true
         BrowserCookieStore.enable(this)
+        val mainHandler = Handler(Looper.getMainLooper())
+        addJavascriptInterface(object {
+            @JavascriptInterface
+            fun onUrlChange(url: String?, title: String?) {
+                mainHandler.post {
+                    if (isAttachedToWindow) {
+                        vm.page(url ?: this@apply.url, title?.ifBlank { this@apply.title } ?: this@apply.title, canGoBack(), canGoForward())
+                    }
+                }
+            }
+        }, HISTORY_BRIDGE)
         webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                 if(!request.isForMainFrame)return false
@@ -32,8 +68,10 @@ object BrowserWebView {
             }
             override fun onPageStarted(view:WebView,url:String?,favicon:Bitmap?){
                 vm.error(null);vm.loading(0);vm.page(url,view.title,view.canGoBack(),view.canGoForward())
+                view.evaluateJavascript(HISTORY_HOOK_SCRIPT, null)
             }
             override fun onPageFinished(view:WebView,url:String?){
+                view.evaluateJavascript(HISTORY_HOOK_SCRIPT, null)
                 vm.loading(100);vm.page(url,view.title,view.canGoBack(),view.canGoForward())
             }
             override fun doUpdateVisitedHistory(view:WebView,url:String?,isReload:Boolean){
