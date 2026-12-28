@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: imghunt-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
@@ -23,6 +23,7 @@ jobs:
         run: python -m pytest -q --junitxml=test-results.xml
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: gateway-test-results
           path: backend/test-results.xml
@@ -50,6 +51,7 @@ jobs:
       - name: Build debug browser beta
         run: ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: imghunt-browser-beta-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -58,13 +60,26 @@ jobs:
       - name: Build release browser beta
         run: ./gradlew assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: imghunt-browser-beta-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Publish APKs to ci-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APKS=$(find app/build/outputs/apk -name "*.apk" -type f)
+          test -n "$APKS"
+          if gh release view ci-latest >/dev/null 2>&1; then
+            gh release upload ci-latest $APKS --clobber
+          else
+            gh release create ci-latest $APKS --target "$GITHUB_SHA" --title "imghunt CI Latest" --notes "Automated CI APK build from $GITHUB_SHA."
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: android-test-reports
           path: |
@@ -98,6 +113,7 @@ jobs:
           script: ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: browser-device-test-reports
           path: |
