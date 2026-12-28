@@ -84,7 +84,10 @@ class BrowserCaptureTest {
         rule.onNodeWithText("Search images or enter website address").performClick()
         rule.onNodeWithText("Search images or enter website address").performTextInput("mountains")
         rule.onNodeWithText("Find Images").assertIsDisplayed()
-        rule.runOnIdle{web.evaluateJavascript("history.pushState({},'', '/second')",null)}
+        val hooked = CountDownLatch(1)
+        rule.runOnIdle{web.evaluateJavascript("Boolean(window.__imghuntHistoryHooked)"){hooked.countDown()}}
+        hooked.await(5,TimeUnit.SECONDS)
+        rule.runOnIdle{web.evaluateJavascript("history.pushState({},'', '/second'); if (window.__imghuntHistory) window.__imghuntHistory.onUrlChange(location.href, document.title || '');",null)}
         rule.waitUntil(15000){browser.state.value.pageUrl.endsWith("/second")}
         if(browser.state.value.canBack){
             rule.runOnIdle{web.goBack()}
