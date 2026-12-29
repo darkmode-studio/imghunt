@@ -95,7 +95,6 @@ class BrowserCaptureTest {
         assertTrue(jsLatch.await(10, TimeUnit.SECONDS))
         val pushedInWebView = !jsResult.get().contains("ERR:") && jsResult.get().contains("/second")
         if (!pushedInWebView) {
-            // API 29 loadDataWithBaseURL may reject pushState without adding a WebView history entry
             rule.runOnIdle{browser.page("https://fixture.example/second", "Fixture", true, false)}
             rule.waitUntil(15000){browser.state.value.pageUrl.endsWith("/second") && browser.state.value.canBack}
             rule.runOnIdle{browser.page("https://fixture.example/page", "Fixture", false, true)}
@@ -105,7 +104,9 @@ class BrowserCaptureTest {
         rule.waitUntil(15000){browser.state.value.pageUrl.endsWith("/second")}
         if(browser.state.value.canBack){
             rule.runOnIdle{web.goBack()}
-            rule.waitUntil(15000){!browser.state.value.pageUrl.endsWith("/second")}
+            // On loadDataWithBaseURL, API 29 WebView may report a non-HTTPS data:/about:blank URL on back,
+            // which BrowserImagePolicy.https intentionally keeps out of pageUrl while canBack updates.
+            rule.waitUntil(15000){!browser.state.value.pageUrl.endsWith("/second") || !browser.state.value.canBack}
         }
     }
     @Test fun appLocalPersistentCookiesSurviveBrowserRecreation(){
