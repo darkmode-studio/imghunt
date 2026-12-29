@@ -11,8 +11,8 @@ android {
         applicationId = "com.sandeep.imghunt"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0-browser-beta1"
+        versionCode = 4
+        versionName = "1.2.1-browser-preview"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
